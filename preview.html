@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SO2 Menu — превью</title>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+  body { margin:0; background: radial-gradient(circle at 50% 30%, #263146 0%, #10141d 70%); height:100vh; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#e6eaf2; }
+  /* Фейковая сцена игры для проверки ESP */
+  .enemy { position:fixed; left:18%; top:24%; width:90px; height:250px; background:linear-gradient(#5a4038,#2d2726); border-radius:8px 8px 0 0; opacity:.55; }
+  .enemy2 { left:68%; top:30%; height:220px; }
+  .esp-box { position:fixed; left:18%; top:24%; width:90px; height:250px; border:1.6px solid #ff333f; pointer-events:none; }
+  .esp-box.b2 { left:68%; top:30%; height:220px; }
+  .hp-bar { position:absolute; left:-6px; top:0; width:4px; height:100%; background:#2d3630; }
+  .hp-fill { position:absolute; bottom:0; width:100%; height:78%; background:#37e06b; }
+  .armor-bar { position:absolute; left:-12px; top:0; width:4px; height:100%; background:#2d3630; }
+  .armor-fill { position:absolute; bottom:0; width:100%; height:100%; background:#35a8ff; }
+  .tag { position:absolute; top:-24px; width:100%; text-align:center; font-size:12px; font-weight:600; color:#fff; text-shadow:0 1px 3px #000; }
+  .wep { position:absolute; bottom:-22px; width:100%; text-align:center; font-size:11px; color:#cfd8e6; }
+  .line { position:fixed; bottom:0; left:50%; height:2px; background:#ff333f; transform-origin:bottom center; pointer-events:none; }
+  .menu-btn { position:fixed; top:18px; left:18px; padding:12px 18px; background:#1b2230; border:1px solid #ff333f; color:#fff; border-radius:8px; cursor:pointer; font-weight:700; z-index:10; }
+  .window { width:660px; background:#141a24ee; border:1px solid #2c374d; border-radius:12px; box-shadow:0 20px 60px #000a; backdrop-filter:blur(8px); z-index:5; }
+  .title { display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid #242e40; background:linear-gradient(90deg,#ff333f22,transparent); border-radius:12px 12px 0 0; }
+  .title b { color:#ff4d58; letter-spacing:1px; }
+  .title span { font-size:12px; color:#8b98b0; }
+  .tabs { display:flex; gap:6px; padding:10px 14px 0; }
+  .tab { padding:8px 16px; background:#1b2331; border-radius:6px 6px 0 0; cursor:pointer; color:#9aa7bf; font-size:14px; }
+  .tab.active { background:#263146; color:#fff; border-bottom:2px solid #ff333f; }
+  .content { padding:20px; min-height:260px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
+  .row { display:flex; justify-content:space-between; align-items:center; font-size:14px; }
+  input[type=range] { width:150px; accent-color:#ff333f; }
+  input[type=color] { width:42px; height:28px; border:none; background:none; }
+  .sw { position:relative; width:38px; height:20px; background:#2c3649; border-radius:20px; cursor:pointer; transition:.2s; }
+  .sw::after { content:''; position:absolute; width:14px; height:14px; left:3px; top:3px; background:#8894ab; border-radius:50%; transition:.2s; }
+  .sw.on { background:#ff333f55; }
+  .sw.on::after { left:21px; background:#ff4d58; }
+  .btn { background:#ff333f; border:none; color:#fff; padding:9px 18px; border-radius:6px; cursor:pointer; font-weight:600; }
+  .note { font-size:12px; color:#8b98b0; margin-top:16px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="enemy"></div>
+<div class="enemy enemy2"></div>
+
+<div class="esp-box" id="box1">
+  <div class="tag" id="tag1">Player_1 [98m]</div>
+  <div class="hp-bar" id="hp1"><div class="hp-fill"></div></div>
+  <div class="armor-bar" id="ar1"><div class="armor-fill"></div></div>
+  <div class="wep" id="wp1">AK-47 · Redline</div>
+</div>
+<div class="esp-box b2" id="box2">
+  <div class="tag" id="tag2">Player_2 [112m]</div>
+  <div class="hp-bar" id="hp2"><div class="hp-fill"></div></div>
+  <div class="armor-bar" id="ar2"><div class="armor-fill"></div></div>
+  <div class="wep" id="wp2">AWP · Asiimov</div>
+</div>
+
+<button class="menu-btn" onclick="toggleMenu()">SO2 Menu</button>
+
+<div class="window" id="win">
+  <div class="title"><div><b>STANDOFF 2</b> <span style="color:#fff;font-size:15px">RAGE / EXTERNAL</span></div><span>v1.2.0 · arm64-v8a</span></div>
+  <div class="tabs">
+    <div class="tab active" data-t="esp" onclick="openTab('esp',this)">ESP / Visuals</div>
+    <div class="tab" data-t="wep" onclick="openTab('wep',this)">Weapon</div>
+    <div class="tab" data-t="fix" onclick="openTab('fix',this)">Offsets / Fix</div>
+    <div class="tab" data-t="cfg" onclick="openTab('cfg',this)">Config</div>
+  </div>
+  <div class="content" id="c-esp">
+    <div class="grid">
+      <div>
+        <div class="row"><span>Enable ESP</span><div class="sw on" id="s_en" onclick="tog('en')"></div></div>
+        <div class="row" style="margin-top:12px"><span>Box ESP</span><div class="sw on" id="s_box" onclick="tog('box')"></div></div>
+        <div class="row" style="margin-top:12px"><span>Health bar</span><div class="sw on" id="s_hp" onclick="tog('hp')"></div></div>
+        <div class="row" style="margin-top:12px"><span>Armor bar</span><div class="sw on" id="s_ar" onclick="tog('ar')"></div></div>
+      </div>
+      <div>
+        <div class="row"><span>Player name</span><div class="sw on" id="s_nm" onclick="tog('nm')"></div></div>
+        <div class="row" style="margin-top:12px"><span>Weapon name</span><div class="sw on" id="s_wp" onclick="tog('wp')"></div></div>
+        <div class="row"><span>Цвет боксов</span><input type="color" value="#ff333f" oninput="setColor(this.value)"></div>
+        <div class="row" style="margin-top:10px"><span>Толщина</span><input type="range" min="1" max="4" step="0.2" value="1.6" oninput="setThick(this.value)"></div>
+      </div>
+    </div>
+    <div class="note">Превью интерактивное: переключайте тумблеры — боксы ESP на фоне меняются вживую.</div>
+  </div>
+  <div class="content" id="c-wep" style="display:none">
+    <div class="row" style="max-width:340px"><span>No Recoil (bvo + 0x28)</span><div class="sw on" id="s_nr" onclick="tog('nr')"></div></div>
+    <div class="row" style="max-width:340px;margin-top:14px"><span>Остаток отдачи</span><input type="range" min="0" max="100" value="0"></div>
+    <div class="note">В боевом коде: масштабирование RecoilState (Progress / ActualPoint) в компоненте оружия bvo во время состояния Attack (кроме перезарядки).</div>
+  </div>
+  <div class="content" id="c-fix" style="display:none">
+    <div class="row" style="max-width:380px"><span>HP поле (ydk)</span><select onchange="alert('В боевом коде значение сохранится в cfg.hp_field_offset')" style="background:#1b2331;color:#fff;padding:6px;border-radius:6px"><option>+0x10 (lwse)</option><option>+0x12 (rudp)</option><option selected>+0x14 (xrpa)</option><option>+0x16</option></select></div>
+    <div class="row" style="max-width:380px;margin-top:12px"><span>Armor поле (ydk)</span><select style="background:#1b2331;color:#fff;padding:6px;border-radius:6px"><option>+0x12</option><option selected>+0x14</option><option>+0x16</option><option>+0x18</option></select></div>
+    <div class="note">Смещения подстраиваются на живом игроке, потому что имена полей в 1.2.0 обфусцированы.</div>
+  </div>
+  <div class="content" id="c-cfg" style="display:none">
+    <button class="btn" onclick="this.textContent='Сохранено!';setTimeout(()=>this.textContent='Save config',1200)">Save config</button>
+    <div class="note">libunity base: 0x7A3C400000 (пример)<br>Целевая сборка: libso2_menu.so · Android NDK · arm64-v8a</div>
+  </div>
+</div>
+<script>
+const st = {en:true, box:true, hp:true, ar:true, nm:true, wp:true, nr:true};
+function tog(k){ st[k]=!st[k]; document.getElementById('s_'+k).classList.toggle('on', st[k]); draw(); }
+function draw(){
+  const show = st.en;
+  ['box1','box2'].forEach((id,i)=>{
+    const b=document.getElementById(id);
+    b.style.borderColor = show && st.box ? curColor : 'transparent';
+    document.getElementById('hp'+(i+1)).style.display = show && st.hp ? 'block':'none';
+    document.getElementById('ar'+(i+1)).style.display = show && st.ar ? 'block':'none';
+    document.getElementById('tag'+(i+1)).style.display = show && st.nm ? 'block':'none';
+    document.getElementById('wp'+(i+1)).style.display = show && st.wp ? 'block':'none';
+  });
+}
+let curColor = '#ff333f';
+function setColor(v){ curColor=v; document.querySelectorAll('.esp-box').forEach(b=>b.style.borderColor=v); }
+function setThick(v){ document.querySelectorAll('.esp-box').forEach(b=>b.style.borderWidth=v+'px'); }
+function openTab(t, el){ document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); el.classList.add('active'); ['esp','wep','fix','cfg'].forEach(k=>document.getElementById('c-'+k).style.display = k===t?'block':'none'); }
+function toggleMenu(){ const w=document.getElementById('win'); w.style.display = w.style.display==='none'?'block':'none'; }
+</script>
+</body>
+</html>

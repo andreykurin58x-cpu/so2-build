@@ -1,0 +1,7 @@
+jni/third_party/
+libs/
+obj/
+build/
+*.apk
+*.keystore
+*.jks

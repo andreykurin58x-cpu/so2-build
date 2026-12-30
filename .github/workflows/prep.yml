@@ -1,0 +1,91 @@
+name: Prep (download game APK for analysis)
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "newline separated URLs to try"
+        required: false
+        default: ""
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download candidates
+        run: |
+          mkdir -p prep/downloads prep/out
+          cat > prep/urls.txt <<'EOF'
+          https://d.apkpure.com/b/APK/com.axlebolt.standoff2?versionCode=103992
+          https://d.apkpure.net/b/APK/com.axlebolt.standoff2?versionCode=103992
+          https://d.apkpure.com/b/APK/com.axlebolt.standoff2?versionCode=203992
+          https://d.apkpure.com/b/XAPK/com.axlebolt.standoff2?versionCode=103992
+          https://s-06.filesincloud.com/storage/24/447/8447/arm64_v8a/c6c9c684733b234f0a5c04e7c3cdcffb/Standoff_2-1.2.0.apk?s=bADNFzxnenP8weLLH7wCkA&e=1798575847&lang=en&apk_id=7926&premium_speed=0
+          EOF
+          printf '%s\n' "${{ inputs.urls }}" >> prep/urls.txt
+          i=0
+          while IFS= read -r url; do
+            [ -z "$url" ] && continue
+            i=$((i+1))
+            echo "=== [$i] $url"
+            curl -sS -L --max-time 600 --connect-timeout 30 -A "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" -o "prep/downloads/cand_$i.bin" "$url" -w "http=%{http_code} size=%{size_download} speed=%{speed_download} type=%{content_type}\n" || echo "curl failed $?"
+            ls -la "prep/downloads/cand_$i.bin" 2>/dev/null || true
+            head -c 64 "prep/downloads/cand_$i.bin" 2>/dev/null | xxd | head -3 || true
+          done < prep/urls.txt
+
+      - name: Inspect downloads
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in prep/downloads/*.bin; do
+            [ -f "$f" ] || continue
+            echo "##### $f ($(stat -c%s "$f") bytes)"
+            file "$f"
+            if unzip -l "$f" >/dev/null 2>&1; then
+              echo "--- zip entries (lib/assets/manifest):"
+              unzip -l "$f" | grep -E 'lib/|assets/bin/Data/Managed|global-metadata|AndroidManifest|\.xapk|\.apk|\.obb' | head -60 || true
+              echo "--- aapt badging:"
+              "$BT/aapt2" dump badging "$f" 2>&1 | grep -E "^package|native-code|sdkVersion|targetSdk" || true
+            fi
+          done
+
+      - name: Extract libs from candidates
+        run: |
+          for f in prep/downloads/*.bin; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .bin)
+            if unzip -l "$f" >/dev/null 2>&1; then
+              mkdir -p "prep/out/$n"
+              unzip -o -q "$f" 'lib/*' 'assets/bin/Data/Managed/*' 'assets/bin/Data/*.dat' '*.apk' '*.obb' 'manifest.json' 'info.json' -d "prep/out/$n" 2>/dev/null || true
+              # if nested apks exist, inspect them too
+              find "prep/out/$n" -name '*.apk' | while read -r inner; do
+                echo "nested apk: $inner"
+                unzip -l "$inner" | grep -E 'lib/.*\.so|global-metadata' | head -30 || true
+                bs=$(basename "$inner" .apk)
+                mkdir -p "prep/out/$n/$bs"
+                unzip -o -q "$inner" 'lib/*' 'assets/bin/Data/*' -d "prep/out/$n/$bs" 2>/dev/null || true
+              done
+            fi
+          done
+          du -sh prep/out/* 2>/dev/null || true
+          find prep/out -name '*.so' -size +5M | head -20
+
+      - name: Check il2cpp exports
+        run: |
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          NM="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          find prep/out -name 'libunity.so' -o -name 'libil2cpp.so' | while read -r so; do
+            echo "##### $so"
+            file "$so"
+            "$NM" -D --defined-only "$so" 2>/dev/null | grep -c ' il2cpp_' || true
+            "$NM" -D --defined-only "$so" 2>/dev/null | grep -E ' (il2cpp_domain_get|il2cpp_class_from_name|il2cpp_runtime_invoke|il2cpp_resolve_icall|il2cpp_domain_get_assemblies|il2cpp_class_get_method_from_name|il2cpp_field_get_offset|il2cpp_class_get_field_from_name|il2cpp_object_new|il2cpp_string_new|il2cpp_thread_attach|il2cpp_gc_disable|il2cpp_gc_enable)$' | head -20 || true
+          done
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: so2-prep
+          path: prep/out
+          retention-days: 7

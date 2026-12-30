@@ -1,0 +1,82 @@
+name: Build SO2 Menu (no-root LSPatch module)
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_apk_url:
+        description: "ОПЦИОНАЛЬНО: прямая ссылка на APK Standoff 2 для авто-патча (если пусто — соберётся только модуль)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build native libso2_menu.so (NDK arm64)
+        run: |
+          git clone --depth 1 https://github.com/ocornut/imgui.git jni/third_party/imgui
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          echo "Using NDK: $NDK_DIR"
+          "$NDK_DIR/ndk-build" -C . NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk NDK_APPLICATION_MK=jni/Application.mk
+          ls -lh libs/arm64-v8a/libso2_menu.so
+
+      - name: Build LSPatch Xposed module APK (loader-module.apk)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          PLAT=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          AJAR="$PLAT/android.jar"
+          echo "Build tools: $BT"
+
+          mkdir -p build/classes build/dex build/assets
+          cp loader/assets/xposed_init build/assets/xposed_init
+          cp libs/arm64-v8a/libso2_menu.so build/assets/libso2_menu.so
+
+          javac -source 8 -target 8 -cp "$AJAR" -d build/classes $(find loader/src -name "*.java")
+          "$BT/d8" --lib "$AJAR" --output build/dex $(find build/classes -name "*.class")
+
+          "$BT/aapt2" link -o build/module-unsigned.apk \
+            -I "$AJAR" --manifest loader/AndroidManifest.xml \
+            -A build/assets --min-sdk-version 24 --target-sdk-version 28
+
+          (cd build/dex && zip -X -q ../module-unsigned.apk classes.dex)
+
+          keytool -genkeypair -v -keystore build/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$BT/zipalign" -f -p 4 build/module-unsigned.apk build/module-aligned.apk
+          "$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android \
+            --key-pass pass:android --out loader-module.apk build/module-aligned.apk
+
+          mkdir -p out
+          cp loader-module.apk out/loader-module.apk
+          ls -lh out/loader-module.apk
+
+      - name: Patch game APK via LSPatch (optional)
+        if: ${{ inputs.game_apk_url != '' }}
+        run: |
+          mkdir -p patch_work
+          cd patch_work
+          echo "Downloading game APK..."
+          curl -L --fail -o game.apk "${{ inputs.game_apk_url }}"
+          curl -L --fail -o lspatch.jar https://github.com/LSPosed/LSPatch/releases/download/v0.6/jar-v0.6-398-release.jar
+          cp ../loader-module.apk loader-module.apk
+          mkdir patched
+          java -jar lspatch.jar -m loader-module.apk -l 2 -f -o patched game.apk
+          find patched -name "*.apk" -exec cp {} ../out/standoff-patched.apk \;
+          ls -lh ../out/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: so2-menu-build
+          path: out/
+          retention-days: 7

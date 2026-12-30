@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.so2.loader">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+
+    <application android:label="SO2MenuLoader">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="Standoff 2 1.2.0 ESP/Menu Loader" />
+        <meta-data android:name="xposedminversion" android:value="54" />
+    </application>
+</manifest>
